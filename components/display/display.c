@@ -13026,7 +13026,8 @@ static void display_task(void *arg)
                                  (long long)gap_ms);
                 }
                 boot_last_iter_us = hb_now_us;
-                if (cfg->backlight_on && !boot_glow_done) {
+                bool splash_on = leds_apply_display_power(cfg->backlight_on);
+                if (splash_on && !boot_glow_done) {
                     /* Mirrors the target-brightness logic in the ramp block
                      * further down (night-mode override) — duplicated
                      * rather than restructured, since the boot splash needs
@@ -13037,6 +13038,9 @@ static void display_task(void *arg)
                         splash_brt = cfg->night_brightness;
                     display_set_brightness(splash_brt);
                     boot_glow_done = true;
+                } else if (!splash_on && boot_glow_done) {
+                    display_set_brightness(0);
+                    boot_glow_done = false;
                 }
                 draw_boot_splash();
                 vTaskDelay(pdMS_TO_TICKS(66));   /* ~15 fps — smoother than the
@@ -13280,39 +13284,40 @@ static void display_task(void *arg)
          *     blends smoothly through real twilight. Glides instead.
          * The user's own on/off toggle stays instant either way — there's
          * no "duration" to glide over for an explicit action. */
+        bool backlight_on = leds_apply_display_power(cfg->backlight_on);
         if (first) {
             if (!boot_glow_done) {
                 brt_ramp_from         = 0;
                 brt_ramp_start_us     = esp_timer_get_time();
                 brt_ramp_duration_ms  = BOOT_BRT_RAMP_MS;
-                brt_ramp_active       = cfg->backlight_on;
+                brt_ramp_active       = backlight_on;
                 display_set_brightness(0);
                 boot_glow_done        = true;
             } else {
                 brt_ramp_cur    = target_brt;
                 brt_ramp_active = false;
             }
-            last_bl_on            = cfg->backlight_on;
+            last_bl_on            = backlight_on;
             last_bl_brt           = target_brt;
-        } else if (cfg->backlight_on != last_bl_on) {
-            display_set_brightness(cfg->backlight_on ? target_brt : 0);
-            last_bl_on      = cfg->backlight_on;
+        } else if (backlight_on != last_bl_on) {
+            display_set_brightness(backlight_on ? target_brt : 0);
+            last_bl_on      = backlight_on;
             last_bl_brt     = target_brt;
             brt_ramp_cur    = target_brt;
             brt_ramp_active = false;
-        } else if (target_brt != last_bl_brt && brt_setting_changed) {
+        } else if (backlight_on && target_brt != last_bl_brt && brt_setting_changed) {
             display_set_brightness(target_brt);
             last_bl_brt     = target_brt;
             brt_ramp_cur    = target_brt;
             brt_ramp_active = false;
-        } else if (target_brt != last_bl_brt) {
+        } else if (backlight_on && target_brt != last_bl_brt) {
             brt_ramp_from        = brt_ramp_cur;
             brt_ramp_start_us    = esp_timer_get_time();
             brt_ramp_duration_ms = NIGHT_BRT_RAMP_MS;
             brt_ramp_active      = true;
             last_bl_brt          = target_brt;
         }
-        if (brt_ramp_active && cfg->backlight_on) {
+        if (brt_ramp_active && backlight_on) {
             int64_t elapsed_ms = (esp_timer_get_time() - brt_ramp_start_us) / 1000;
             if (elapsed_ms >= brt_ramp_duration_ms) {
                 brt_ramp_cur    = last_bl_brt;

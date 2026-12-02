@@ -225,6 +225,7 @@ static void on_touch(touch_pad_id_t pad)
             ? "{\"backlight_onoff\":\"OFF\"}"
             : "{\"backlight_onoff\":\"ON\"}";
         config_set_json(j, strlen(j));
+        display_wake();
         break;
     }
     }
@@ -755,6 +756,7 @@ void app_main(void)
     ntp_seed_rtc_early();  /* seed system clock from RTC before the display task starts so the
                             * first render sees a valid wall-clock time instead of a stopwatch */
     heap_checkpoint("boot: display init");
+    leds_init();                   /* display power transitions also drive the accent strip */
     display_task_start();          /* launch 5 Hz FreeRTOS display task */
 
     /* Allocate the mic's ADC hardware NOW, before WiFi/MQTT/audio get a
@@ -827,7 +829,6 @@ void app_main(void)
     }
 
     heap_checkpoint("boot: display and mic tasks started");
-    leds_init();
     leds_task_start();
     touch_input_init();
     touch_input_register_callback(on_touch);

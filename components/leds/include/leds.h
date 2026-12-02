@@ -12,7 +12,10 @@ void leds_set_all(uint8_t r, uint8_t g, uint8_t b);
 void leds_set_brightness(uint8_t pct);
 void leds_update(void);
 void leds_effect_rainbow(void);
-bool leds_off(void);             /* true if the black frame was transmitted */
+void leds_off(void);
+/* Latch black or the current effect before the display task switches the LCD PWM.
+ * Returns the applied power state so both outputs wait together on audio or RMT. */
+bool leds_apply_display_power(bool on);
 /* Pause/resume RMT transmissions during audio playback.
  * WS2812 LEDs hold their last color without refresh, so visually
  * nothing changes.  Pausing stops RMT 10 MHz bursts and the resulting

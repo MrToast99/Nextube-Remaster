@@ -24,6 +24,7 @@
 #include "driver/rmt_encoder.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "freertos/semphr.h"
 #include <string.h>
 #include <math.h>
 #include <time.h>
@@ -61,7 +62,20 @@ uint8_t leds_effective_brightness(const nextube_config_t *cfg)
  * 10 MHz bursts that cause current spikes on the shared 3.3 V rail.
  * WS2812 LEDs latch their last color and need no refresh to stay on. */
 static volatile bool s_audio_active = false;
-void leds_set_audio_active(bool active) { s_audio_active = active; }
+static volatile bool s_leds_dirty = false; /* Static needs a repaint after an override or skipped frame. */
+static StaticSemaphore_t s_tx_mutex_storage;
+static SemaphoreHandle_t s_tx_mutex;
+static bool s_display_on;
+static bool s_power_retry; /* A timed-out frame may still latch after the next tap. */
+static uint8_t s_effect_frame[LED_COUNT * 3];
+static const uint8_t s_black_frame[LED_COUNT * 3];
+
+void leds_set_audio_active(bool active)
+{
+    xSemaphoreTake(s_tx_mutex, portMAX_DELAY);
+    s_audio_active = active;
+    xSemaphoreGive(s_tx_mutex);
+}
 
 /* GRB pixel buffer (WS2812 color order) */
 static uint8_t led_data[LED_COUNT][3];  /* [G, R, B] */
@@ -74,16 +88,12 @@ static rmt_channel_handle_t s_rmt_chan  = NULL;
 static rmt_encoder_handle_t s_bytes_enc = NULL;
 
 /* ── Internal transmit ──────────────────────────────────────────────── */
-static bool ws2812_write(void)
+/* Serialize callers once the tasks start. RMT can still own the buffer after a timeout. */
+static bool transmit_frame(const uint8_t frame[LED_COUNT * 3])
 {
-    /* Build flat GRB byte array with brightness scaling */
-    uint8_t grb[LED_COUNT * 3];
-    for (int i = 0; i < LED_COUNT; i++) {
-        grb[i * 3 + 0] = (led_data[i][0] * brightness) / 100;  /* G */
-        grb[i * 3 + 1] = (led_data[i][1] * brightness) / 100;  /* R */
-        grb[i * 3 + 2] = (led_data[i][2] * brightness) / 100;  /* B */
-    }
-
+    static uint8_t grb[LED_COUNT * 3];
+    if (rmt_tx_wait_all_done(s_rmt_chan, 0) != ESP_OK) return false;
+    memcpy(grb, frame, sizeof(grb));
     rmt_transmit_config_t tx_cfg = {
         .loop_count      = 0,          /* transmit once */
         .flags.eot_level = 0,          /* line held low after tx = WS2812 reset */
@@ -94,9 +104,37 @@ static bool ws2812_write(void)
      * a skipped frame is invisible. */
     esp_err_t e = rmt_transmit(s_rmt_chan, s_bytes_enc, grb, sizeof(grb), &tx_cfg);
     if (e != ESP_OK) { ESP_LOGW(TAG, "LED transmit failed: %d", e); return false; }
-    e = rmt_tx_wait_all_done(s_rmt_chan, pdMS_TO_TICKS(100));
+    e = rmt_tx_wait_all_done(s_rmt_chan, 100);
     if (e != ESP_OK) { ESP_LOGW(TAG, "LED wait failed: %d", e); }
     return e == ESP_OK;
+}
+
+/* Keep the current effect ready for wake, even when its task sleeps between frames. */
+static void ws2812_write(void)
+{
+    xSemaphoreTake(s_tx_mutex, portMAX_DELAY);
+    for (int i = 0; i < LED_COUNT; i++)
+        for (int c = 0; c < 3; c++)
+            s_effect_frame[3 * i + c] = (led_data[i][c] * brightness) / 100;
+    if (s_display_on) {
+        bool sent = !s_audio_active && transmit_frame(s_effect_frame);
+        if (!sent) s_leds_dirty = true;
+    }
+    xSemaphoreGive(s_tx_mutex);
+}
+
+bool leds_apply_display_power(bool on)
+{
+    /* Only the display task changes this state. display_wake() can interrupt its wait. */
+    if ((on == s_display_on && !s_power_retry) || xSemaphoreTake(s_tx_mutex, portMAX_DELAY) != pdTRUE)
+        return s_display_on;
+    if (!s_audio_active) {
+        s_power_retry = !transmit_frame(on ? s_effect_frame : s_black_frame);
+        if (!s_power_retry) s_display_on = on;
+    }
+    bool applied = s_display_on;
+    xSemaphoreGive(s_tx_mutex);
+    return applied;
 }
 
 /* ════════════════════════════════════════════════════════════════════ */
@@ -137,8 +175,11 @@ void leds_init(void)
     /* ── Enable channel and blank the strip ── */
     ESP_ERROR_CHECK(rmt_enable(s_rmt_chan));
 
-    memset(led_data, 0, sizeof(led_data));
-    ws2812_write();
+    s_tx_mutex = xSemaphoreCreateMutexStatic(&s_tx_mutex_storage);
+    config_lock();
+    s_display_on = config_get()->backlight_on;
+    config_unlock();
+    s_power_retry = !transmit_frame(s_black_frame);  /* Clear pixels latched before a software reboot. */
 }
 
 void leds_set_color(int idx, uint8_t r, uint8_t g, uint8_t b)
@@ -165,17 +206,16 @@ void leds_update(void) { ws2812_write(); }
 /* Weather lightning override (see header).  s_leds_dirty forces the static
  * accent mode to repaint once the flash ends (it otherwise caches its frame). */
 static volatile uint8_t s_weather_flash = 0;
-static volatile bool    s_leds_dirty    = false;
 void leds_weather_flash(uint8_t level)
 {
     if (level == 0 && s_weather_flash > 0) s_leds_dirty = true;
     s_weather_flash = level;
 }
 
-bool leds_off(void)
+void leds_off(void)
 {
     memset(led_data, 0, sizeof(led_data));
-    return ws2812_write();
+    ws2812_write();
 }
 
 /* Simple HSV→RGB at S=1, V=200 (fixed value used by every hue-rotation
@@ -260,28 +300,9 @@ static bool get_celestial_frac(bool *is_moon, float *frac)
 }
 
 /* ── Effect task ────────────────────────────────────────────────────── */
-static bool display_is_on(void)
-{
-    config_lock();
-    bool on = config_get()->backlight_on;
-    config_unlock();
-    return on;
-}
-
 static void led_task(void *arg)
 {
-    bool blanked = false;
     while (1) {
-        if (!display_is_on()) {
-            if (!blanked && !s_audio_active) {
-                blanked = leds_off();   /* WS2812s latch black until the next frame. */
-                s_leds_dirty = true;    /* Restore even an unchanged static color on wake. */
-            }
-            vTaskDelay(pdMS_TO_TICKS(100));
-            continue;
-        }
-        blanked = false;
-
         /* ── Weather lightning override ─────────────────────────────────────
          * A thunderstorm flash pre-empts every accent mode with a yellow-white
          * pulse.  Skipped during audio playback (RMT paused for noise). */
@@ -538,9 +559,7 @@ static void led_task(void *arg)
                 }
             }
             leds_update();
-            /* Keep the five-second frame interval interruptible by the display switch. */
-            for (int elapsed_ms = 0; elapsed_ms < 5000 && display_is_on(); elapsed_ms += 100)
-                vTaskDelay(pdMS_TO_TICKS(100));
+            vTaskDelay(pdMS_TO_TICKS(5000));
             break;
         }
         case BL_MODE_WLED:
