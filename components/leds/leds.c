@@ -45,6 +45,7 @@ static inline uint8_t night_adjusted_led_brightness(const nextube_config_t *cfg)
 
 uint8_t leds_effective_brightness(const nextube_config_t *cfg)
 {
+    if (!cfg->backlight_on) return 0;
     /* Mirrors led_task()'s own order: Spectrum + custom glow color drives
      * the LEDs at the night-adjusted brightness before the backlight_mode
      * switch is ever reached, so it's lit even in Off mode; otherwise Off
@@ -73,7 +74,7 @@ static rmt_channel_handle_t s_rmt_chan  = NULL;
 static rmt_encoder_handle_t s_bytes_enc = NULL;
 
 /* ── Internal transmit ──────────────────────────────────────────────── */
-static void ws2812_write(void)
+static bool ws2812_write(void)
 {
     /* Build flat GRB byte array with brightness scaling */
     uint8_t grb[LED_COUNT * 3];
@@ -92,9 +93,10 @@ static void ws2812_write(void)
      * than triggering an abort-and-reboot.  LEDs latch their last color so
      * a skipped frame is invisible. */
     esp_err_t e = rmt_transmit(s_rmt_chan, s_bytes_enc, grb, sizeof(grb), &tx_cfg);
-    if (e != ESP_OK) { ESP_LOGW(TAG, "LED transmit failed: %d", e); return; }
+    if (e != ESP_OK) { ESP_LOGW(TAG, "LED transmit failed: %d", e); return false; }
     e = rmt_tx_wait_all_done(s_rmt_chan, pdMS_TO_TICKS(100));
     if (e != ESP_OK) { ESP_LOGW(TAG, "LED wait failed: %d", e); }
+    return e == ESP_OK;
 }
 
 /* ════════════════════════════════════════════════════════════════════ */
@@ -170,10 +172,10 @@ void leds_weather_flash(uint8_t level)
     s_weather_flash = level;
 }
 
-void leds_off(void)
+bool leds_off(void)
 {
     memset(led_data, 0, sizeof(led_data));
-    ws2812_write();
+    return ws2812_write();
 }
 
 /* Simple HSV→RGB at S=1, V=200 (fixed value used by every hue-rotation
@@ -258,9 +260,28 @@ static bool get_celestial_frac(bool *is_moon, float *frac)
 }
 
 /* ── Effect task ────────────────────────────────────────────────────── */
+static bool display_is_on(void)
+{
+    config_lock();
+    bool on = config_get()->backlight_on;
+    config_unlock();
+    return on;
+}
+
 static void led_task(void *arg)
 {
+    bool blanked = false;
     while (1) {
+        if (!display_is_on()) {
+            if (!blanked && !s_audio_active) {
+                blanked = leds_off();   /* WS2812s latch black until the next frame. */
+                s_leds_dirty = true;    /* Restore even an unchanged static color on wake. */
+            }
+            vTaskDelay(pdMS_TO_TICKS(100));
+            continue;
+        }
+        blanked = false;
+
         /* ── Weather lightning override ─────────────────────────────────────
          * A thunderstorm flash pre-empts every accent mode with a yellow-white
          * pulse.  Skipped during audio playback (RMT paused for noise). */
@@ -517,7 +538,9 @@ static void led_task(void *arg)
                 }
             }
             leds_update();
-            vTaskDelay(pdMS_TO_TICKS(5000));
+            /* Keep the five-second frame interval interruptible by the display switch. */
+            for (int elapsed_ms = 0; elapsed_ms < 5000 && display_is_on(); elapsed_ms += 100)
+                vTaskDelay(pdMS_TO_TICKS(100));
             break;
         }
         case BL_MODE_WLED:

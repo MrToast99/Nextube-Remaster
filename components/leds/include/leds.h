@@ -12,7 +12,7 @@ void leds_set_all(uint8_t r, uint8_t g, uint8_t b);
 void leds_set_brightness(uint8_t pct);
 void leds_update(void);
 void leds_effect_rainbow(void);
-void leds_off(void);
+bool leds_off(void);             /* true if the black frame was transmitted */
 /* Pause/resume RMT transmissions during audio playback.
  * WS2812 LEDs hold their last color without refresh, so visually
  * nothing changes.  Pausing stops RMT 10 MHz bursts and the resulting
@@ -24,9 +24,9 @@ void leds_set_audio_active(bool active);
  * enabled.  Setting 0 after a flash restores the configured accent. */
 void leds_weather_flash(uint8_t level);
 /* Brightness (0-100) the accent LEDs are actually lit at right now per the
- * config: night-window dimming, 0 in Off mode (except Spectrum's custom glow,
- * which stays lit). Doesn't model WLED-synced brightness. Call with
- * config_lock() held. */
+ * config: 0 while the display is off, otherwise night-window dimming and
+ * 0 in Off mode (except Spectrum's custom glow). Doesn't model WLED-synced
+ * brightness. Call with config_lock() held. */
 uint8_t leds_effective_brightness(const nextube_config_t *cfg);
 #ifdef __cplusplus
 }
