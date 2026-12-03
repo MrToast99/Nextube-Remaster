@@ -200,7 +200,6 @@ static void display_power(bool on)
     const char *j = on ? "{\"backlight_onoff\":\"ON\"}" : "{\"backlight_onoff\":\"OFF\"}";
     config_set_json(j, strlen(j));
     display_wake();
-    leds_wake();
 }
 
 /* ── Touch handler ─────────────────────────────────────────────────── */
@@ -779,6 +778,8 @@ void app_main(void)
     uint16_t boot_debug_log_persist_mask;
     config_lock();
     const nextube_config_t *cfg_boot = config_get();
+    /* The LCD backlight starts off, including while the display task waits for boot data. */
+    leds_display_power_applied(false, cfg_boot->led_follow_display);
     boot_update_check_enabled = cfg_boot->update_check_enabled;
     boot_mqtt_enabled       = cfg_boot->mqtt_enabled && cfg_boot->mqtt_broker[0] != '\0';
     boot_wled_sync_enabled  = cfg_boot->wled_sync_enabled;

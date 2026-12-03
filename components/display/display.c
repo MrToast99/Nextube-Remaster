@@ -13037,7 +13037,11 @@ static void display_task(void *arg)
                         splash_brt = cfg->night_brightness;
                     display_set_brightness(splash_brt);
                     boot_glow_done = true;
+                } else if (!cfg->backlight_on && boot_glow_done) {
+                    display_set_brightness(0);
+                    boot_glow_done = false;
                 }
+                leds_display_power_applied(cfg->backlight_on, cfg->led_follow_display);
                 draw_boot_splash();
                 vTaskDelay(pdMS_TO_TICKS(66));   /* ~15 fps — smoother than the
                                                    * main loop's normal 5 Hz;
@@ -13300,7 +13304,7 @@ static void display_task(void *arg)
             last_bl_brt     = target_brt;
             brt_ramp_cur    = target_brt;
             brt_ramp_active = false;
-        } else if (target_brt != last_bl_brt && brt_setting_changed) {
+        } else if (cfg->backlight_on && target_brt != last_bl_brt && brt_setting_changed) {
             display_set_brightness(target_brt);
             last_bl_brt     = target_brt;
             brt_ramp_cur    = target_brt;
@@ -13325,6 +13329,8 @@ static void display_task(void *arg)
             }
             display_set_brightness(brt_ramp_cur);
         }
+
+        leds_display_power_applied(cfg->backlight_on, cfg->led_follow_display);
 
         /* ── Anti burn-in: hourly pixel shift + scheduled trigger ──────────
          * Read current hour (NTP local time) and update s_burnin_shift_x
