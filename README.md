@@ -643,7 +643,7 @@ Enable **Theme Rotation** under **Appearance → Theme Rotation** to automatical
 | Button | Action |
 |---|---|
 | LEFT | Previous enabled mode |
-| MIDDLE | Toggle LCD displays on/off (backlight). With **Turn LEDs off while the tubes are off** enabled (Appearance → LED Accent Lighting), the rear accent LEDs switch off and on with them. |
+| MIDDLE | Toggle LCD displays on/off (backlight). With **Turn LEDs off while the tubes are off** enabled (Appearance → LED Accent Lighting), the rear accent LEDs switch off and on with them. **Hold** (optional): set **Middle Button Timer** (Device tab) to a number of minutes, then hold the pad for about a second. The tubes switch off for that long and come back on by themselves. Tap again to end it early. The timer is not kept across a power cycle or restart: if the clock loses power or reboots while it runs, the timer is cancelled and the tubes come back on at startup. |
 | RIGHT | Next enabled mode |
 | LEFT + RIGHT (hold 15 s) | Force the setup AP on — broadcasts `Nextube-Setup` so you can reach the web UI at `192.168.4.1` to fix WiFi credentials |
 

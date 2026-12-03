@@ -88,6 +88,8 @@ typedef struct {
     uint8_t          led_effect_speed;  /* Breath / Rainbow animation speed 1 (slow) – 10 (fast); default 5 */
     bool             led_weather_override; /* let weather events (e.g. thunderstorm lightning) flash the accent LEDs */
     bool             led_follow_display;   /* accent LEDs go dark while the tubes are switched off (backlight_on == false) */
+    uint16_t         display_timer_min;    /* middle pad hold: tubes off for this many minutes, then back on (0 = off, 1-1440) */
+    bool             display_timer_active; /* that timer is running; still set at boot = power was lost mid-timer, so tubes come back on. Any backlight_onoff change clears it. */
     bool             wlive_animate;        /* WeatherLive: true = realtime animation, false = static (redraw only on clock change) */
     /* Custom clock face — active when clock_face == "custom".  Ignored for
      * asset-theme clock faces (clock_face == ""), EXCEPT custom_font below,

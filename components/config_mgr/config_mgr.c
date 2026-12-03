@@ -82,6 +82,8 @@ static void set_defaults(void)
     s_cfg.led_effect_speed = 5;
     s_cfg.led_weather_override = false;
     s_cfg.led_follow_display   = false;
+    s_cfg.display_timer_min    = 0;
+    s_cfg.display_timer_active = false;
     s_cfg.wlive_animate    = true;   /* realtime animation by default */
     /* Custom clock face defaults: WeatherLive sky, white glyphs/text, shadow on */
     s_cfg.clock_face[0]         = '\0';
@@ -687,6 +689,8 @@ static void parse_json(const char *json, size_t len)
     if (s_cfg.led_effect_speed > 10) s_cfg.led_effect_speed = 10;
     json_read_bool(root, "led_weather_override", &s_cfg.led_weather_override);
     json_read_bool(root, "led_follow_display", &s_cfg.led_follow_display);
+    json_read_u16(root, "display_timer_min", &s_cfg.display_timer_min);
+    if (s_cfg.display_timer_min > 1440) s_cfg.display_timer_min = 1440;
     json_read_bool(root, "wlive_animate", &s_cfg.wlive_animate);
     json_read_str(root, "clock_face", s_cfg.clock_face, sizeof(s_cfg.clock_face));
     json_read_str(root, "custom_bg",  s_cfg.custom_bg,  sizeof(s_cfg.custom_bg));
@@ -875,7 +879,10 @@ static void parse_json(const char *json, size_t len)
      * incorrectly force backlight_on = true every time. */
     if (bl_onoff[0] != '\0') {
         s_cfg.backlight_on = (strcmp(bl_onoff, "OFF") != 0);
+        s_cfg.display_timer_active = false;   /* any manual on/off ends the timer's claim on the display */
     }
+    /* Read after the line above so a payload can do both: switch off and mark the timer running. */
+    json_read_bool(root, "display_timer_active", &s_cfg.display_timer_active);
 
     /* enabled_modes — uint16_t (was uint8_t); old value 0xFF = 255 parses correctly */
     {
@@ -1503,6 +1510,8 @@ char *config_to_json(bool include_password)
     cJSON_AddNumberToObject(root, "led_effect_speed", s_cfg.led_effect_speed);
     cJSON_AddBoolToObject  (root, "led_weather_override", s_cfg.led_weather_override);
     cJSON_AddBoolToObject  (root, "led_follow_display",   s_cfg.led_follow_display);
+    cJSON_AddNumberToObject(root, "display_timer_min",    s_cfg.display_timer_min);
+    cJSON_AddBoolToObject  (root, "display_timer_active", s_cfg.display_timer_active);
     cJSON_AddBoolToObject  (root, "wlive_animate",        s_cfg.wlive_animate);
     cJSON_AddStringToObject(root, "clock_face",           s_cfg.clock_face);
     cJSON_AddStringToObject(root, "custom_bg",            s_cfg.custom_bg);

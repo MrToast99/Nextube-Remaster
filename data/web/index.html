@@ -1803,6 +1803,15 @@ details.card>summary>h2{margin:0;border:none;padding:0;flex:1}
     </p>
   </div>
 <div class="card">
+    <h2 data-ico="clock" data-i18n="hw.btn_timer">Middle Button Timer</h2>
+    <div class="field"><label for="f-timer-min" data-i18n="hw.btn_timer_label">Hold the middle button to switch the tubes off for (minutes, 0 = disabled)</label>
+      <input id="f-timer-min" type="number" min="0" max="1440" step="1" style="width:7rem" onchange="markDirty()" oninput="markDirty()">
+    </div>
+    <p style="color:var(--dim);font-size:.8rem" data-i18n="hw.btn_timer_desc">
+      A tap still switches the tubes on or off as before. Holding the middle button for about a second switches them off and brings them back after this time; tap to end it early.
+    </p>
+  </div>
+<div class="card">
     <h2 data-ico="speaker" data-i18n="hw.audio">Audio Settings</h2>
     <div class="field" style="padding-bottom:4px">
       <div style="display:flex;align-items:center;gap:8px">
@@ -2825,6 +2834,9 @@ Object.assign(I18N.en, {
   "hw.audio":"Audio Settings","hw.enable_audio":"Enable audio output","hw.volume":"Volume",
   "hw.click_sound":"Button Click Sound","hw.test":"Test",
   "hw.enable_click":"Enable click sound on button press",
+  "hw.btn_timer":"Middle Button Timer",
+  "hw.btn_timer_label":"Hold the middle button to switch the tubes off for (minutes, 0 = disabled)",
+  "hw.btn_timer_desc":"A tap still switches the tubes on or off as before. Holding the middle button for about a second switches them off and brings them back after this time; tap to end it early.",
   "hw.ticker_sound":"Ticker Notification Sound (MQTT / Home Assistant)",
   "hw.enable_ticker_sound":"Play sound when ticker text arrives via MQTT/HA"
 });
@@ -6854,6 +6866,10 @@ const SETTINGS_SCHEMA = [
   { key:'wled_sync_enabled', id:'f-wled-sync-en', type:'bool', def:false },
   { load(cfg) { $('f-wled-sync-port').value = cfg.wled_sync_port || 21324; },
     save(body) { body.wled_sync_port = +$('f-wled-sync-port').value || 21324; } },
+
+  // ── Middle button timer ──
+  { load(cfg) { $('f-timer-min').value = cfg.display_timer_min || 0; },
+    save(body) { body.display_timer_min = Math.min(1440, Math.max(0, parseInt($('f-timer-min').value) || 0)); } },
 
   // ── Audio ──
   { key:'volume', id:'f-vol', type:'int', def:20, readout:'v-vol' },

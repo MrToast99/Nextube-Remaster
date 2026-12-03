@@ -171,11 +171,44 @@ static void heap_telemetry_task(void *arg)
 RTC_DATA_ATTR static uint32_t s_warm_boot;
 #define WARM_BOOT_MAGIC  0x574F524Du   /* "WORM" */
 
+/* ── Middle-pad display timer ──────────────────────────────────────────
+ * Holding the middle pad = tubes off for display_timer_min, then back on.  The
+ * timer only posts an event; the switch itself runs on the touch handler task,
+ * like a tap. */
+static esp_timer_handle_t s_off_timer;
+
+static void off_timer_cb(void *arg) { touch_input_post(TOUCH_TIMER); }
+
+static void off_timer_cancel(void)
+{
+    if (s_off_timer) esp_timer_stop(s_off_timer);
+}
+
+static bool off_timer_start(uint16_t minutes)
+{
+    if (!s_off_timer) {
+        const esp_timer_create_args_t a = { .callback = off_timer_cb, .name = "display_off" };
+        if (esp_timer_create(&a, &s_off_timer) != ESP_OK) return false;
+    }
+    esp_timer_stop(s_off_timer);
+    return esp_timer_start_once(s_off_timer, (uint64_t)minutes * 60ULL * 1000000ULL) == ESP_OK;
+}
+
+/* Tubes (and, if enabled, the LEDs) on or off, reacting now rather than on their next tick. */
+static void display_power(bool on)
+{
+    const char *j = on ? "{\"backlight_onoff\":\"ON\"}" : "{\"backlight_onoff\":\"OFF\"}";
+    config_set_json(j, strlen(j));
+    display_wake();
+    leds_wake();
+}
+
 /* ── Touch handler ─────────────────────────────────────────────────── */
 static void on_touch(touch_pad_id_t pad)
 {
     app_mode_t  current_mode;
     uint16_t    enabled_modes;
+    uint16_t    timer_min;
     bool        backlight_on;
     bool        button_sound;
     char        click_file[64];
@@ -184,6 +217,7 @@ static void on_touch(touch_pad_id_t pad)
     const nextube_config_t *cfg = config_get();
     current_mode  = cfg->current_mode;
     enabled_modes = cfg->enabled_modes;
+    timer_min     = cfg->display_timer_min;
     backlight_on  = cfg->backlight_on;
     button_sound  = cfg->button_sound;
     strncpy(click_file, cfg->click_file, sizeof(click_file) - 1);
@@ -194,6 +228,28 @@ static void on_touch(touch_pad_id_t pad)
         enabled_modes &= ~((1u << APP_MODE_YOUTUBE)   | (1u << APP_MODE_INSTAGRAM) |
                            (1u << APP_MODE_TIKTOK)    | (1u << APP_MODE_MASTODON));
     config_unlock();
+
+    if (pad == TOUCH_TIMER) {       /* timer ran out: no click, no button event */
+        ESP_LOGI(TAG, "Display timer ended (tubes %s)", backlight_on ? "already on" : "switching on");
+        if (!backlight_on) display_power(true);
+        return;
+    }
+
+    if (pad == TOUCH_MIDDLE_HOLD) {
+        /* The tap that began this hold already toggled the tubes.  If that switched
+         * them off, start the timer; if it switched them on, the hold does nothing. */
+        const bool start = timer_min > 0 && !backlight_on && off_timer_start(timer_min);
+        ESP_LOGI(TAG, "Middle hold: %s (timer=%u min, tubes %s)",
+                 start ? "timer started" : "ignored", (unsigned)timer_min, backlight_on ? "on" : "off");
+        if (start) {
+            /* Saved so a power cut mid-timer is recognised at boot (see app_main). */
+            const char *j = "{\"display_timer_active\":true}";
+            config_set_json(j, strlen(j));
+            if (button_sound && click_file[0] != '\0')
+                audio_play_file(click_file);   /* second click confirms the timer */
+        }
+        return;
+    }
 
     switch (pad) {
     case TOUCH_LEFT: {
@@ -219,16 +275,13 @@ static void on_touch(touch_pad_id_t pad)
         display_wake();
         break;
     }
-    case TOUCH_MIDDLE: {
-        /* Toggle backlight on/off. */
-        const char *j = backlight_on
-            ? "{\"backlight_onoff\":\"OFF\"}"
-            : "{\"backlight_onoff\":\"ON\"}";
-        config_set_json(j, strlen(j));
-        display_wake();   /* tubes and (optionally) LEDs react now, not on their next tick */
-        leds_wake();
+    case TOUCH_MIDDLE:
+        /* Toggle backlight on/off; a manual toggle also ends a running timer. */
+        off_timer_cancel();
+        display_power(!backlight_on);
         break;
-    }
+    default:
+        break;
     }
 
     /* Play button-click sound (fires after every touch event).
@@ -693,6 +746,17 @@ void app_main(void)
     /* Load configuration from /spiffs/config.json (or defaults) — /spiffs is the LittleFS mount point */
     config_mgr_init();
 
+    /* A middle-pad timer was running when the clock last stopped.  The timer is gone
+     * but the saved "tubes off" is not, so switch the tubes back on rather than boot dark. */
+    config_lock();
+    const bool timer_cut_short = config_get()->display_timer_active;
+    config_unlock();
+    if (timer_cut_short) {
+        ESP_LOGW(TAG, "Display timer was running at last shutdown: tubes back on");
+        const char *on_json = "{\"backlight_onoff\":\"ON\"}";
+        config_set_json(on_json, strlen(on_json));
+    }
+
     /* Read the small boot-time scalars under the config lock.
      * audio_enabled / volume are NOT read here — the deferred audio task
      * reads them fresh from config at start time (see audio_deferred_start).
@@ -832,8 +896,7 @@ void app_main(void)
     leds_init();
     leds_task_start();
     touch_input_init();
-    touch_input_register_callback(on_touch);
-    /* Hold LEFT+RIGHT touch pads together for 15 s to summon the WiFi setup AP
+    touch_input_register_callback(on_touch);    /* Hold LEFT+RIGHT touch pads together for 15 s to summon the WiFi setup AP
      * on demand (replaces the old automatic 90 s fallback timer). */
     touch_input_register_combo_callback(wifi_manager_force_ap);
     sht30_init();               /* probe optional sensor; safe no-op if absent */

@@ -76,6 +76,10 @@ static QueueHandle_t s_touch_queue  = NULL;  /* depth-8 queue: survives burst pr
  * does not corrupt the baseline.  IIR weight = 1/64 per 50 ms tick. */
 static uint32_t s_baseline[3] = { 0 };
 
+/* Middle pad held this many consecutive 50 ms samples = a hold.  Must stay
+ * below the 1 s (20-sample) stuck-press recovery in the poll task. */
+#define MIDDLE_HOLD_SAMPLES  16   /* 800 ms */
+
 static void touch_handler_task(void *arg)
 {
     touch_pad_id_t id;
@@ -150,6 +154,14 @@ static void touch_poll_task(void *arg)
              * regardless of how long the pad is held. */
             if (raw) {
                 stuck_count[i]++;
+                /* Hold: queued once, after the tap event the same press already sent. */
+                if (i == TOUCH_MIDDLE && armed[i] && stuck_count[i] == MIDDLE_HOLD_SAMPLES) {
+                    touch_pad_id_t hold = TOUCH_MIDDLE_HOLD;
+                    ESP_LOGI(TAG, "Touch%d hold (smooth=%u baseline=%u)",
+                             i, (unsigned)smooth[0], (unsigned)s_baseline[i]);
+                    if (s_touch_queue)
+                        xQueueSend(s_touch_queue, &hold, 0);
+                }
                 if (stuck_count[i] > 20) {
                     was_pressed[i]    = false;
                     stuck_count[i]    = 0;
@@ -265,17 +277,15 @@ void touch_input_init(void)
      * Keeps the 50 ms poll loop unblocked during slow flash writes.
      * Pinned to CPU 0 where other app tasks live.
      *
-     * Kept at 3072, NOT reduced despite a field measurement showing only
-     * 564 B peak: user_cb (on_touch() in main.c) runs synchronously on THIS
-     * task's own stack and its chain (config_lock, mode-cycling,
-     * audio_play_file's malloc+xTaskCreatePinnedToCore, ha_mqtt_publish_button)
-     * is much deeper than this task's own code — the 564 B reading is almost
-     * certainly the idle "waiting on the queue" baseline from an unattended
-     * window where no touch event fired, not the real worst case. Needs a
-     * measurement taken while actually touching the device before this is
-     * touched. */
+     * 4096, raised from 3072 (which overflowed on a middle-pad tap once the
+     * timer code was added): user_cb (on_touch() in main.c) runs synchronously
+     * on THIS task's own stack and its chain (config_set_json = cJSON print +
+     * flash write, audio_play_file's malloc+xTaskCreatePinnedToCore,
+     * ha_mqtt_publish_button) is far deeper than this task's own code.  The old
+     * 564 B "peak" was an idle reading.  Don't lower this without a measurement
+     * taken while actually tapping and holding the pads. */
     s_touch_queue = xQueueCreate(8, sizeof(touch_pad_id_t));
-    if (xTaskCreatePinnedToCore(touch_handler_task, "touch_hdl", 3072, NULL,
+    if (xTaskCreatePinnedToCore(touch_handler_task, "touch_hdl", 4096, NULL,
                                4, &s_handler_task, 0) != pdPASS)
         ESP_LOGE(TAG, "touch_handler_task creation failed");
 
@@ -291,4 +301,8 @@ void touch_input_init(void)
 }
 
 void touch_input_register_callback(touch_callback_t cb) { user_cb = cb; }
+void touch_input_post(touch_pad_id_t ev)
+{
+    if (s_touch_queue) xQueueSend(s_touch_queue, &ev, 0);
+}
 void touch_input_register_combo_callback(touch_combo_callback_t cb) { combo_cb = cb; }
