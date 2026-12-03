@@ -5,7 +5,7 @@
 
 ### Added
 - **Turn LEDs off while the tubes are off**, a new option (Appearance, LED Accent Lighting). When on, the rear accent LEDs go dark and come back together with the tubes when you press the middle button or use the Home Assistant display switch. Off by default, so nothing changes unless you enable it. (#123)
-- **Middle Button Timer**, a new setting (Device) that lets you hold the middle button for about a second to switch the tubes off for the number of minutes you set (up to 24 hours), then back on. A tap still switches them on or off and ends the timer early. The timer does not survive a power cycle or restart: the timer is cancelled and the tubes come back on at startup. Off by default.
+- **Middle Button Timer**, a new setting (Device, above Audio Settings) that lets you hold the middle button for about a second to switch the tubes off for the number of minutes you set (up to 24 hours), then back on. A tap still switches them on or off and ends the timer early. The timer does not survive a power cycle or restart: the timer is cancelled and the tubes come back on at startup. Off by default.
 
 ## [1.22.0] - 2026-11-17
 
