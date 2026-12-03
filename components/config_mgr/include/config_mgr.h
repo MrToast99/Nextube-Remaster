@@ -87,6 +87,7 @@ typedef struct {
     uint8_t          sunmoon_moon_rgb[3];   /* Follow Sun/Moon mode — moon glow color */
     uint8_t          led_effect_speed;  /* Breath / Rainbow animation speed 1 (slow) – 10 (fast); default 5 */
     bool             led_weather_override; /* let weather events (e.g. thunderstorm lightning) flash the accent LEDs */
+    bool             led_follow_display;   /* accent LEDs go dark while the tubes are switched off (backlight_on == false) */
     bool             wlive_animate;        /* WeatherLive: true = realtime animation, false = static (redraw only on clock change) */
     /* Custom clock face — active when clock_face == "custom".  Ignored for
      * asset-theme clock faces (clock_face == ""), EXCEPT custom_font below,

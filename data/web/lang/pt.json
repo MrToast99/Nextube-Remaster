@@ -452,6 +452,7 @@
   "svc.mqtt_pub_ntp": "Publicar telemetria do relógio (deriva XTAL + erro RTC por sincronização NTP)",
   "svc.mqtt_pub_buttons": "Publicar pressões de botões (acionadores de dispositivo HA para automações)",
   "disp.led_weather_override": "Substituição por evento meteorológico — os LED piscam em trovoadas (tema WeatherLive)",
+  "disp.led_follow_display": "Desligar os LED quando os tubos estão desligados (botão central ou interruptor de ecrã do Home Assistant)",
   "hw.ticker_sound": "Som de notificação do ticker (MQTT/Home Assistant)",
   "hw.enable_ticker_sound": "Reproduzir som quando chegar texto do ticker via MQTT/HA",
   "spec.lcd_wled": "Seguir a cor primária do WLED (requer o serviço de Sincronização WLED; volta à cor acima quando não há dados WLED)",

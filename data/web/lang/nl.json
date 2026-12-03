@@ -452,6 +452,7 @@
   "svc.mqtt_pub_ntp": "Kloktelemetrie publiceren (XTAL-drift + RTC-fout per NTP-sync)",
   "svc.mqtt_pub_buttons": "Knopdrukken publiceren (HA-apparaattriggers voor automatiseringen)",
   "disp.led_weather_override": "Weergebeurtenis-override — LED's knipperen bij onweer (WeatherLive-thema)",
+  "disp.led_follow_display": "LED's uitschakelen wanneer de buizen uit zijn (middelste knop of Home Assistant-displayschakelaar)",
   "hw.ticker_sound": "Tickermeldingsgeluid (MQTT/Home Assistant)",
   "hw.enable_ticker_sound": "Geluid afspelen wanneer tickertekst via MQTT/HA binnenkomt",
   "spec.lcd_wled": "Primaire WLED-kleur volgen (vereist de WLED-synchronisatieservice; valt terug op de kleur hierboven zonder WLED-data)",

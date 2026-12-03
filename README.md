@@ -643,7 +643,7 @@ Enable **Theme Rotation** under **Appearance → Theme Rotation** to automatical
 | Button | Action |
 |---|---|
 | LEFT | Previous enabled mode |
-| MIDDLE | Toggle LCD displays on/off (backlight) |
+| MIDDLE | Toggle LCD displays on/off (backlight). With **Turn LEDs off while the tubes are off** enabled (Appearance → LED Accent Lighting), the rear accent LEDs switch off and on with them. |
 | RIGHT | Next enabled mode |
 | LEFT + RIGHT (hold 15 s) | Force the setup AP on — broadcasts `Nextube-Setup` so you can reach the web UI at `192.168.4.1` to fix WiFi credentials |
 
@@ -1238,9 +1238,9 @@ The Nextube can connect to a Home Assistant MQTT broker and register itself auto
 | **Nextube Next Precipitation In** | `sensor` | Always | Minutes until that spell starts (0 when it is already wet; unknown when none is forecast) |
 | **Nextube Next Precipitation Amount** | `sensor` | Always | Heaviest hour of that spell, in mm/h |
 | **Nextube Mode** | `select` | Always | Read and set the active display mode (Clock, Weather, Energy, YouTube, …) |
-| **Nextube Display** | `switch` | Always | Turn the backlight ON or OFF (same as the middle touch button) |
+| **Nextube Display** | `switch` | Always | Turn the backlight ON or OFF (same as the middle touch button). The accent LEDs follow it only when **Turn LEDs off while the tubes are off** is enabled. |
 | **Nextube LCD Brightness** | `number` | Always | LCD brightness 0–100 slider. Shows the brightness actually in use; during the Night Mode window it reads and sets the night brightness, otherwise the daytime one. Reads 0 while the display is off. |
-| **Nextube LED Brightness** | `number` | Always | Accent LED (rear glow) brightness 0–100 slider. Same night/day behavior as LCD Brightness. Reads 0 while LED mode is Off (except Spectrum mode's custom glow, which stays lit). |
+| **Nextube LED Brightness** | `number` | Always | Accent LED (rear glow) brightness 0–100 slider. Same night/day behavior as LCD Brightness. Reads 0 while LED mode is Off (except Spectrum mode's custom glow, which stays lit), and while the tubes are off with **Turn LEDs off while the tubes are off** enabled. |
 | **Nextube LED Mode** | `select` | Always | Accent LED effect. Options (exact values for automations): `Static`, `Breath`, `Rainbow`, `Off`, `WLED` (= WLED Controller in the web UI), `SunMoon` (= Follow Sun/Moon). `WLED` is only offered when WLED Sync is enabled and the device has been rebooted since. |
 | **Nextube Ticker** | `text` | Always | Scrolling message ticker — type any text and press Enter to display it across all 6 tubes |
 | **Nextube Ticker Speed** | `number` | Always | Marquee scroll speed slider, 1–20 px per tick (higher = faster). RAM-only; resets to 4 on reboot |

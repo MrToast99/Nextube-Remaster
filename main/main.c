@@ -225,6 +225,8 @@ static void on_touch(touch_pad_id_t pad)
             ? "{\"backlight_onoff\":\"OFF\"}"
             : "{\"backlight_onoff\":\"ON\"}";
         config_set_json(j, strlen(j));
+        display_wake();   /* tubes and (optionally) LEDs react now, not on their next tick */
+        leds_wake();
         break;
     }
     }

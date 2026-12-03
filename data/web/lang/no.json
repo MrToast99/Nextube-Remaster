@@ -452,6 +452,7 @@
   "svc.mqtt_pub_ntp": "Publiser klokketelemetri (XTAL-drift + RTC-feil per NTP-synk)",
   "svc.mqtt_pub_buttons": "Publiser knappetrykk (HA-enhetsutløsere for automatiseringer)",
   "disp.led_weather_override": "Væroverstyring — LED-ene blinker ved tordenvær (WeatherLive-tema)",
+  "disp.led_follow_display": "Slå av LED-ene når rørene er av (midtknapp eller Home Assistant-skjermbryter)",
   "hw.ticker_sound": "Ticker-varsellyd (MQTT/Home Assistant)",
   "hw.enable_ticker_sound": "Spill av lyd når tickertekst ankommer via MQTT/HA",
   "spec.lcd_wled": "Følg WLED-primærfarge (krever WLED-synk-tjenesten; faller tilbake til fargen over uten WLED-data)",

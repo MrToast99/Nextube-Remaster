@@ -81,6 +81,7 @@ static void set_defaults(void)
     s_cfg.backlight_on    = true;
     s_cfg.led_effect_speed = 5;
     s_cfg.led_weather_override = false;
+    s_cfg.led_follow_display   = false;
     s_cfg.wlive_animate    = true;   /* realtime animation by default */
     /* Custom clock face defaults: WeatherLive sky, white glyphs/text, shadow on */
     s_cfg.clock_face[0]         = '\0';
@@ -685,6 +686,7 @@ static void parse_json(const char *json, size_t len)
     if (s_cfg.led_effect_speed < 1)  s_cfg.led_effect_speed = 1;
     if (s_cfg.led_effect_speed > 10) s_cfg.led_effect_speed = 10;
     json_read_bool(root, "led_weather_override", &s_cfg.led_weather_override);
+    json_read_bool(root, "led_follow_display", &s_cfg.led_follow_display);
     json_read_bool(root, "wlive_animate", &s_cfg.wlive_animate);
     json_read_str(root, "clock_face", s_cfg.clock_face, sizeof(s_cfg.clock_face));
     json_read_str(root, "custom_bg",  s_cfg.custom_bg,  sizeof(s_cfg.custom_bg));
@@ -1500,6 +1502,7 @@ char *config_to_json(bool include_password)
     cJSON_AddNumberToObject(root, "led_brightness",   s_cfg.led_brightness);
     cJSON_AddNumberToObject(root, "led_effect_speed", s_cfg.led_effect_speed);
     cJSON_AddBoolToObject  (root, "led_weather_override", s_cfg.led_weather_override);
+    cJSON_AddBoolToObject  (root, "led_follow_display",   s_cfg.led_follow_display);
     cJSON_AddBoolToObject  (root, "wlive_animate",        s_cfg.wlive_animate);
     cJSON_AddStringToObject(root, "clock_face",           s_cfg.clock_face);
     cJSON_AddStringToObject(root, "custom_bg",            s_cfg.custom_bg);

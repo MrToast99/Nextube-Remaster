@@ -452,6 +452,7 @@
   "svc.mqtt_pub_ntp": "Uhr-Telemetrie veröffentlichen (XTAL-Drift + RTC-Fehler je NTP-Sync)",
   "svc.mqtt_pub_buttons": "Tastendrücke veröffentlichen (HA-Geräteauslöser für Automatisierungen)",
   "disp.led_weather_override": "Wetterereignis-Override — LEDs blinken bei Gewitter (WeatherLive-Theme)",
+  "disp.led_follow_display": "LEDs ausschalten, wenn die Röhren aus sind (mittlere Taste oder Home-Assistant-Display-Schalter)",
   "hw.ticker_sound": "Ticker-Benachrichtigungston (MQTT/Home Assistant)",
   "hw.enable_ticker_sound": "Ton abspielen, wenn Ticker-Text per MQTT/HA eintrifft",
   "spec.lcd_wled": "WLED-Primärfarbe folgen (erfordert den WLED-Sync-Dienst; fällt ohne WLED-Daten auf die obige Farbe zurück)",

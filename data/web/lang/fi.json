@@ -452,6 +452,7 @@
   "svc.mqtt_pub_ntp": "Julkaise kellon telemetria (XTAL-ajautuma + RTC-virhe per NTP-synkronointi)",
   "svc.mqtt_pub_buttons": "Julkaise painikkeen painallukset (HA-laitelaukaisimet automaatioita varten)",
   "disp.led_weather_override": "Säätapahtuman ohitus — LEDit vilkkuvat ukkosmyrskyssä (WeatherLive-teema)",
+  "disp.led_follow_display": "Sammuta LEDit, kun putket ovat pois päältä (keskipainike tai Home Assistantin näyttökytkin)",
   "hw.ticker_sound": "Tickerin ilmoitusääni (MQTT/Home Assistant)",
   "hw.enable_ticker_sound": "Toista ääni, kun ticker-teksti saapuu MQTT/HA:n kautta",
   "spec.lcd_wled": "Seuraa WLED:n ensisijaista väriä (vaatii WLED-synkronointi-palvelun; palaa yllä olevaan väriin, jos WLED-dataa ei ole)",

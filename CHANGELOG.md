@@ -1,6 +1,11 @@
 # Changelog
 
 
+## [1.22.1] - Pending
+
+### Added
+- **Turn LEDs off while the tubes are off**, a new option (Appearance, LED Accent Lighting). When on, the rear accent LEDs go dark and come back together with the tubes when you press the middle button or use the Home Assistant display switch. Off by default, so nothing changes unless you enable it. (#123)
+
 ## [1.22.0] - 2026-11-17
 
 ### Added

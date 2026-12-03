@@ -1067,6 +1067,10 @@ details.card>summary>h2{margin:0;border:none;padding:0;flex:1}
       <label class="toggle"><input type="checkbox" id="f-led-weather" onchange="markDirty()"><span class="track"><span class="thumb"></span></span></label>
       <label for="f-led-weather" style="font-size:.85rem;cursor:pointer"><span data-i18n="disp.led_weather_override">Weather event override — flash LEDs on thunderstorm (WeatherLive theme)</span></label>
     </div>
+    <div class="toggle-row" style="margin-top:.7rem">
+      <label class="toggle"><input type="checkbox" id="f-led-follow" onchange="markDirty()"><span class="track"><span class="thumb"></span></span></label>
+      <label for="f-led-follow" style="font-size:.85rem;cursor:pointer"><span data-i18n="disp.led_follow_display">Turn LEDs off while the tubes are off (middle button or Home Assistant display switch)</span></label>
+    </div>
   </div>
 <div class="card" id="theme-manager-card">
     <h2 data-ico="layers" data-i18n="tm.title">Theme Manager</h2>
@@ -2712,6 +2716,7 @@ Object.assign(I18N.en, {
   "disp.effect_speed":"Effect speed","disp.led_colors":"LED Colors (click to change)","disp.set_all_tubes":"Set all tubes:","disp.apply_to_all":"Apply to All",
   "disp.sunmoon_colors":"Sun / Moon Colors","disp.sunmoon_sun":"Sun","disp.sunmoon_moon":"Moon",
   "disp.led_weather_override":"Weather event override — flash LEDs on thunderstorm (WeatherLive theme)",
+  "disp.led_follow_display":"Turn LEDs off while the tubes are off (middle button or Home Assistant display switch)",
   "disp.spectrum_mode":"Spectrum Mode",
   "disp.spectrum_desc":"Audio visualiser using the onboard electret microphone. Each tube displays 4 frequency bars (24 bands total, log-spaced from 280 Hz up to the top frequency below, bass left → treble right), or switch to an oscilloscope trace across all six tubes.",
   "disp.enabled_modes":"Enabled Modes",
@@ -6687,6 +6692,7 @@ const SETTINGS_SCHEMA = [
       const spd = cfg.led_effect_speed != null ? cfg.led_effect_speed : 5;
       $('f-blspeed').value = spd; $('v-blspeed').textContent = spd;
       $('f-led-weather').checked = !!cfg.led_weather_override;
+      $('f-led-follow').checked = !!cfg.led_follow_display;
       $('f-sunmoon-sun-color').value  = hexFromRgb(cfg.sunmoon_sun_RGB,  [255,213,46]);
       $('f-sunmoon-moon-color').value = hexFromRgb(cfg.sunmoon_moon_RGB, [230,234,248]);
       onBlModeChange();
@@ -6695,6 +6701,7 @@ const SETTINGS_SCHEMA = [
       body.backlight_mode = $('f-blmode').value;
       body.led_effect_speed = +$('f-blspeed').value;
       body.led_weather_override = $('f-led-weather').checked;
+      body.led_follow_display = $('f-led-follow').checked;
       body.sunmoon_sun_RGB  = rgbFromHex(hexVal('f-sunmoon-sun-color',  '#ffd52e'));
       body.sunmoon_moon_RGB = rgbFromHex(hexVal('f-sunmoon-moon-color', '#e6eaf8'));
     }

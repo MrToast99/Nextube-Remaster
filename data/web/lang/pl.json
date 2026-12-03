@@ -82,6 +82,7 @@
   "disp.sunmoon_sun": "Słońce",
   "disp.sunmoon_moon": "Księżyc",
   "disp.led_weather_override": "Nadpisanie zdarzeniem pogodowym — błyskaj diodami LED podczas burzy (motyw WeatherLive)",
+  "disp.led_follow_display": "Wyłącz diody LED, gdy lampy są wyłączone (środkowy przycisk lub przełącznik wyświetlacza Home Assistant)",
   "disp.spectrum_mode": "Tryb Spektrum",
   "disp.spectrum_desc": "Wizualizator dźwięku wykorzystujący wbudowany mikrofon elektretowy. Każda lampa wyświetla 4 słupki częstotliwości (łącznie 24 pasma, rozmieszczone logarytmicznie od 280 Hz do najwyższej częstotliwości ustawionej poniżej, bas z lewej → soprany z prawej) albo przełącz na przebieg oscyloskopowy na wszystkich sześciu lampach.",
   "disp.enabled_modes": "Włączone tryby",

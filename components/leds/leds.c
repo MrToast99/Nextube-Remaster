@@ -45,6 +45,7 @@ static inline uint8_t night_adjusted_led_brightness(const nextube_config_t *cfg)
 
 uint8_t leds_effective_brightness(const nextube_config_t *cfg)
 {
+    if (cfg->led_follow_display && !cfg->backlight_on) return 0;
     /* Mirrors led_task()'s own order: Spectrum + custom glow color drives
      * the LEDs at the night-adjusted brightness before the backlight_mode
      * switch is ever reached, so it's lit even in Off mode; otherwise Off
@@ -258,9 +259,36 @@ static bool get_celestial_frac(bool *is_moon, float *frac)
 }
 
 /* ── Effect task ────────────────────────────────────────────────────── */
+static TaskHandle_t s_led_task;
+
+void leds_wake(void)
+{
+    if (s_led_task) xTaskAbortDelay(s_led_task);
+}
+
+/* True while the strip should be dark because the tubes are off and the user opted in. */
+static bool led_dark_now(void)
+{
+    config_lock();
+    const bool dark = config_get()->led_follow_display && !config_get()->backlight_on;
+    config_unlock();
+    return dark;
+}
+
 static void led_task(void *arg)
 {
+    bool was_dark = false;
     while (1) {
+        /* Tubes off + "LEDs follow display": hold black (resent like Off mode, skipped during audio)
+         * and skip every effect, including the lightning flash. */
+        if (led_dark_now()) {
+            if (!s_audio_active) leds_off();
+            was_dark = true;
+            vTaskDelay(pdMS_TO_TICKS(200));
+            continue;
+        }
+        if (was_dark) { was_dark = false; s_leds_dirty = true; }   /* Static caches its frame */
+
         /* ── Weather lightning override ─────────────────────────────────────
          * A thunderstorm flash pre-empts every accent mode with a yellow-white
          * pulse.  Skipped during audio playback (RMT paused for noise). */
@@ -517,7 +545,8 @@ static void led_task(void *arg)
                 }
             }
             leds_update();
-            vTaskDelay(pdMS_TO_TICKS(5000));
+            /* 5 s in 100 ms slices so switching the tubes off is noticed promptly. */
+            for (int i = 0; i < 50 && !led_dark_now(); i++) vTaskDelay(pdMS_TO_TICKS(100));
             break;
         }
         case BL_MODE_WLED:
@@ -540,7 +569,7 @@ void leds_task_start(void)
     /* 4096: the task calls ESP_LOGW (printf formatting ~1-1.5 KB of stack),
      * sinf, config_lock, mic_get_bands — 2048 left no headroom for a warning
      * firing at max call depth (stack-canary abort). */
-    if (xTaskCreatePinnedToCore(led_task, "leds", 4096, NULL, 4, NULL, 1) != pdPASS)
+    if (xTaskCreatePinnedToCore(led_task, "leds", 4096, NULL, 4, &s_led_task, 1) != pdPASS)
         ESP_LOGE(TAG, "led_task creation failed");
     else
         ESP_LOGI(TAG, "LED effect task started");
