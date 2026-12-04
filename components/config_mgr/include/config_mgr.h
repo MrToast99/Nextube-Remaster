@@ -89,7 +89,6 @@ typedef struct {
     bool             led_weather_override; /* let weather events (e.g. thunderstorm lightning) flash the accent LEDs */
     bool             led_follow_display;   /* accent LEDs go dark while the tubes are switched off (backlight_on == false) */
     uint16_t         display_timer_min;    /* middle pad hold: tubes off for this many minutes, then back on (0 = off, 1-1440) */
-    bool             display_timer_active; /* that timer is running; still set at boot = power was lost mid-timer, so tubes come back on. Any backlight_onoff change clears it. */
     bool             wlive_animate;        /* WeatherLive: true = realtime animation, false = static (redraw only on clock change) */
     /* Custom clock face — active when clock_face == "custom".  Ignored for
      * asset-theme clock faces (clock_face == ""), EXCEPT custom_font below,
@@ -608,6 +607,13 @@ uint32_t config_mgr_get_flash_write_fail_count(void);
 void config_set_mode    (app_mode_t mode); /* RAM-only – no flash write */
 void config_advance_mode(void);            /* RAM-only – no flash write */
 void config_set_theme   (const char *theme); /* RAM-only – no flash write */
+void config_set_backlight(bool on);          /* RAM-only – tubes start on after a restart */
+
+/** "Home Assistant switched the tubes off" – the only display state kept across a power loss
+ *  (one small NVS write, only when the value changes). Set by MQTT display/set OFF, cleared by
+ *  MQTT ON, any tap that switches the tubes on, the timer ending, and a factory reset. */
+void config_set_display_hold_off(bool off);
+bool config_get_display_hold_off(void);
 
 /** Return the canonical display name string for a mode enum value.
  *  Returns "Clock" for any out-of-range value.

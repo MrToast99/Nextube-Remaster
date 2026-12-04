@@ -23,9 +23,14 @@ void leds_set_audio_active(bool active);
  * by the WeatherLive thunderstorm effect when the "weather override" option is
  * enabled.  Setting 0 after a flash restores the configured accent. */
 void leds_weather_flash(uint8_t level);
-/* Cut the LED task's current wait short so a config change (e.g. the tubes
- * switched off) takes effect now instead of on its next tick. */
-void leds_wake(void);
+/* Called by the display task right after it switches the tube backlight.  With
+ * "LEDs follow display" on, the LEDs go dark/lit from this, not from the config,
+ * so they never run ahead of the tubes. */
+void leds_tubes_applied(bool on);
+/* Waits up to timeout_ms for the black frame after leds_tubes_applied(false), so a click
+ * started next (which pauses the LED output) can't hold it back.  Returns at once if
+ * "LEDs follow display" is off or audio is already playing. */
+void leds_wait_dark(uint32_t timeout_ms);
 /* Brightness (0-100) the accent LEDs are actually lit at right now per the
  * config: 0 while the tubes are off with "LEDs follow display" on, otherwise
  * night-window dimming, 0 in Off mode (except Spectrum's custom glow, which

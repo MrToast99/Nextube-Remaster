@@ -83,7 +83,6 @@ static void set_defaults(void)
     s_cfg.led_weather_override = false;
     s_cfg.led_follow_display   = false;
     s_cfg.display_timer_min    = 0;
-    s_cfg.display_timer_active = false;
     s_cfg.wlive_animate    = true;   /* realtime animation by default */
     /* Custom clock face defaults: WeatherLive sky, white glyphs/text, shadow on */
     s_cfg.clock_face[0]         = '\0';
@@ -879,10 +878,7 @@ static void parse_json(const char *json, size_t len)
      * incorrectly force backlight_on = true every time. */
     if (bl_onoff[0] != '\0') {
         s_cfg.backlight_on = (strcmp(bl_onoff, "OFF") != 0);
-        s_cfg.display_timer_active = false;   /* any manual on/off ends the timer's claim on the display */
     }
-    /* Read after the line above so a payload can do both: switch off and mark the timer running. */
-    json_read_bool(root, "display_timer_active", &s_cfg.display_timer_active);
 
     /* enabled_modes — uint16_t (was uint8_t); old value 0xFF = 255 parses correctly */
     {
@@ -1189,6 +1185,8 @@ static void write_config_file(char *json)
 /* ── NVS config backup / restore ───────────────────────────────────── */
 #define NVS_CFG_NS  "nextube_cfg"
 #define NVS_CFG_KEY "cfg_backup"
+#define NVS_HOLD_KEY "disp_off"          /* u8: Home Assistant switched the tubes off */
+static volatile bool s_hold_off = false; /* RAM copy of that flag */
 
 void config_backup_to_nvs(void)
 {
@@ -1288,6 +1286,35 @@ void config_mgr_init(void)
     set_defaults();
     if (!config_restore_from_nvs())
         load_from_flash();
+    /* The display on/off state is not kept in config.json: the tubes start on, whatever an
+     * older config.json or backup says, unless Home Assistant switched them off (NVS flag). */
+    s_hold_off = false;
+    nvs_handle_t h;
+    if (nvs_open(NVS_CFG_NS, NVS_READONLY, &h) == ESP_OK) {
+        uint8_t v = 0;
+        if (nvs_get_u8(h, NVS_HOLD_KEY, &v) == ESP_OK) s_hold_off = (v != 0);
+        nvs_close(h);
+    }
+    s_cfg.backlight_on = !s_hold_off;
+}
+
+bool config_get_display_hold_off(void) { return s_hold_off; }
+
+void config_set_display_hold_off(bool off)
+{
+    if (off == s_hold_off) return;      /* no flash write when nothing changes */
+    s_hold_off = off;
+    nvs_handle_t h;
+    if (nvs_open(NVS_CFG_NS, NVS_READWRITE, &h) != ESP_OK) return;
+    if (nvs_set_u8(h, NVS_HOLD_KEY, off ? 1 : 0) == ESP_OK) nvs_commit(h);
+    nvs_close(h);
+}
+
+void config_set_backlight(bool on)
+{
+    config_lock();
+    s_cfg.backlight_on = on;
+    config_unlock();
 }
 
 void config_lock(void)   { xSemaphoreTakeRecursive(s_mutex, portMAX_DELAY); }
@@ -1511,7 +1538,6 @@ char *config_to_json(bool include_password)
     cJSON_AddBoolToObject  (root, "led_weather_override", s_cfg.led_weather_override);
     cJSON_AddBoolToObject  (root, "led_follow_display",   s_cfg.led_follow_display);
     cJSON_AddNumberToObject(root, "display_timer_min",    s_cfg.display_timer_min);
-    cJSON_AddBoolToObject  (root, "display_timer_active", s_cfg.display_timer_active);
     cJSON_AddBoolToObject  (root, "wlive_animate",        s_cfg.wlive_animate);
     cJSON_AddStringToObject(root, "clock_face",           s_cfg.clock_face);
     cJSON_AddStringToObject(root, "custom_bg",            s_cfg.custom_bg);
@@ -1789,6 +1815,8 @@ void config_reset(void)
         nvs_commit(h);
         nvs_close(h);
     }
+
+    config_set_display_hold_off(false);
 
     ESP_LOGI(TAG, "Config reset to factory defaults");
 }

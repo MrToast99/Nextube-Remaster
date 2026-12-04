@@ -13296,11 +13296,15 @@ static void display_task(void *arg)
             last_bl_brt           = target_brt;
         } else if (cfg->backlight_on != last_bl_on) {
             display_set_brightness(cfg->backlight_on ? target_brt : 0);
+            /* Tell the LEDs; the one-tick yield lets the LED task (prio 4, same core) run
+             * before this frame's rendering takes the core. */
+            leds_tubes_applied(cfg->backlight_on);
+            vTaskDelay(1);
             last_bl_on      = cfg->backlight_on;
             last_bl_brt     = target_brt;
             brt_ramp_cur    = target_brt;
             brt_ramp_active = false;
-        } else if (target_brt != last_bl_brt && brt_setting_changed) {
+        } else if (target_brt != last_bl_brt && brt_setting_changed && cfg->backlight_on) {   /* not while the tubes are off */
             display_set_brightness(target_brt);
             last_bl_brt     = target_brt;
             brt_ramp_cur    = target_brt;

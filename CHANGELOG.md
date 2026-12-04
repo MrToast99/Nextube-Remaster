@@ -1,6 +1,17 @@
 # Changelog
 
 
+## [Unreleased]
+
+### Changed
+- **The tubes start on after a restart.** The middle button and Middle Button Timer no longer save the display on/off state, so a restart or power cut brings the tubes back on. Switching them no longer waits on a flash write, so the click sound and the switch itself are quicker.
+- **Home Assistant "off" survives a power cut.** If the Nextube Display switch was turned off from Home Assistant, the tubes stay off after a power cut until Home Assistant turns them on or you tap the middle button.
+- Switching the tubes off with the middle button now takes effect immediately.
+
+### Fixed
+- With **Turn LEDs off while the tubes are off** enabled, the rear LEDs could trail the tubes by up to about a quarter of a second when switching. They now switch together with the tubes. (#125)
+- Changing the brightness setting while the tubes are switched off no longer lights them. (#125)
+
 ## [1.22.1] - 2026-12-02
 
 ### Added

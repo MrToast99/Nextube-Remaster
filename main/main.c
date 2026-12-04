@@ -194,13 +194,22 @@ static bool off_timer_start(uint16_t minutes)
     return esp_timer_start_once(s_off_timer, (uint64_t)minutes * 60ULL * 1000000ULL) == ESP_OK;
 }
 
-/* Tubes (and, if enabled, the LEDs) on or off, reacting now rather than on their next tick. */
+/* Tubes (and, if enabled, the LEDs) on or off.  RAM only, no config.json write.  Switching on
+ * also drops Home Assistant's saved "off" (a no-op unless it was set), so a tap-on survives a
+ * restart; that one small NVS write comes after the switch. */
 static void display_power(bool on)
 {
-    const char *j = on ? "{\"backlight_onoff\":\"ON\"}" : "{\"backlight_onoff\":\"OFF\"}";
-    config_set_json(j, strlen(j));
-    display_wake();
-    leds_wake();
+    config_set_backlight(on);
+    if (!on) {
+        /* Off needs no brightness maths: cut the backlight now instead of at the display
+         * task's next frame (can be several hundred ms), and tell the LEDs the same instant. */
+        display_set_brightness(0);
+        leds_tubes_applied(false);
+    }
+    display_wake();   /* on: the display task restores the right brightness and tells the LEDs */
+    /* The click that follows pauses the LED output until it ends, so let the black frame go first. */
+    if (!on) leds_wait_dark(150);
+    if (on) config_set_display_hold_off(false);
 }
 
 /* ── Touch handler ─────────────────────────────────────────────────── */
@@ -241,13 +250,8 @@ static void on_touch(touch_pad_id_t pad)
         const bool start = timer_min > 0 && !backlight_on && off_timer_start(timer_min);
         ESP_LOGI(TAG, "Middle hold: %s (timer=%u min, tubes %s)",
                  start ? "timer started" : "ignored", (unsigned)timer_min, backlight_on ? "on" : "off");
-        if (start) {
-            /* Saved so a power cut mid-timer is recognised at boot (see app_main). */
-            const char *j = "{\"display_timer_active\":true}";
-            config_set_json(j, strlen(j));
-            if (button_sound && click_file[0] != '\0')
-                audio_play_file(click_file);   /* second click confirms the timer */
-        }
+        if (start && button_sound && click_file[0] != '\0')
+            audio_play_file(click_file);   /* second click confirms the timer */
         return;
     }
 
@@ -284,9 +288,9 @@ static void on_touch(touch_pad_id_t pad)
         break;
     }
 
-    /* Play button-click sound (fires after every touch event).
-     * audio_play_file() returns immediately if the path is empty so no
-     * sound plays until the user configures a click file. */
+    /* Play button-click sound (fires after every touch event), once the switch above is done
+     * so the LEDs' own update is not held back by the click.  audio_play_file() returns
+     * immediately if the path is empty so no sound plays until a click file is set. */
     if (button_sound && click_file[0] != '\0')
         audio_play_file(click_file);
 
@@ -745,17 +749,6 @@ void app_main(void)
 
     /* Load configuration from /spiffs/config.json (or defaults) — /spiffs is the LittleFS mount point */
     config_mgr_init();
-
-    /* A middle-pad timer was running when the clock last stopped.  The timer is gone
-     * but the saved "tubes off" is not, so switch the tubes back on rather than boot dark. */
-    config_lock();
-    const bool timer_cut_short = config_get()->display_timer_active;
-    config_unlock();
-    if (timer_cut_short) {
-        ESP_LOGW(TAG, "Display timer was running at last shutdown: tubes back on");
-        const char *on_json = "{\"backlight_onoff\":\"ON\"}";
-        config_set_json(on_json, strlen(on_json));
-    }
 
     /* Read the small boot-time scalars under the config lock.
      * audio_enabled / volume are NOT read here — the deferred audio task

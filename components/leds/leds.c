@@ -63,6 +63,11 @@ uint8_t leds_effective_brightness(const nextube_config_t *cfg)
 static volatile bool s_audio_active = false;
 void leds_set_audio_active(bool active) { s_audio_active = active; }
 
+/* What the tubes are doing right now, as reported by the display task when it switches
+ * the backlight.  The LEDs follow this, not the config: the display task can take a
+ * frame (~0.1-0.4 s) to act on a config change, and the LEDs must not run ahead of it. */
+static volatile bool s_tubes_on = true;
+
 /* GRB pixel buffer (WS2812 color order) */
 static uint8_t led_data[LED_COUNT][3];  /* [G, R, B] */
 static uint8_t brightness = 60;
@@ -138,6 +143,11 @@ void leds_init(void)
 
     memset(led_data, 0, sizeof(led_data));
     ws2812_write();
+
+    /* Start from the saved state; the display task keeps it current from here on. */
+    config_lock();
+    s_tubes_on = config_get()->backlight_on;
+    config_unlock();
 }
 
 void leds_set_color(int idx, uint8_t r, uint8_t g, uint8_t b)
@@ -261,18 +271,46 @@ static bool get_celestial_frac(bool *is_moon, float *frac)
 /* ── Effect task ────────────────────────────────────────────────────── */
 static TaskHandle_t s_led_task;
 
-void leds_wake(void)
+/* A notification, not xTaskAbortDelay: that only works if the task is asleep at that
+ * instant, so a wake landing just before it sleeps was lost and cost a full period. */
+static void leds_wake(void)
 {
-    if (s_led_task) xTaskAbortDelay(s_led_task);
+    if (s_led_task) xTaskNotifyGive(s_led_task);
+}
+
+/* The LED task's only sleep; returns early on leds_wake(), including one sent just before. */
+static void led_sleep(uint32_t ms)
+{
+    ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(ms));
+}
+
+static volatile bool s_dark_sent = false;   /* black frame has gone out since the last switch */
+
+void leds_tubes_applied(bool on)
+{
+    s_dark_sent = false;
+    s_tubes_on = on;
+    leds_wake();
+}
+
+void leds_wait_dark(uint32_t timeout_ms)
+{
+    config_lock();
+    const bool follow = config_get()->led_follow_display;
+    config_unlock();
+    if (!follow || s_audio_active) return;   /* nothing to wait for, or it can't be sent anyway */
+    const TickType_t end = xTaskGetTickCount() + pdMS_TO_TICKS(timeout_ms);   /* a ceiling, not a delay */
+    while (!s_dark_sent && (int32_t)(end - xTaskGetTickCount()) > 0)
+        vTaskDelay(1);
 }
 
 /* True while the strip should be dark because the tubes are off and the user opted in. */
 static bool led_dark_now(void)
 {
     config_lock();
-    const bool dark = config_get()->led_follow_display && !config_get()->backlight_on;
+    const bool follow = config_get()->led_follow_display;
     config_unlock();
-    return dark;
+    return follow && !s_tubes_on;
 }
 
 static void led_task(void *arg)
@@ -282,12 +320,17 @@ static void led_task(void *arg)
         /* Tubes off + "LEDs follow display": hold black (resent like Off mode, skipped during audio)
          * and skip every effect, including the lightning flash. */
         if (led_dark_now()) {
-            if (!s_audio_active) leds_off();
+            if (!s_audio_active) {
+                leds_off();
+                s_dark_sent = true;
+            }
             was_dark = true;
-            vTaskDelay(pdMS_TO_TICKS(200));
+            led_sleep(200);
             continue;
         }
-        if (was_dark) { was_dark = false; s_leds_dirty = true; }   /* Static caches its frame */
+        if (was_dark) {   /* Static caches its frame */
+            was_dark = false; s_leds_dirty = true;
+        }
 
         /* ── Weather lightning override ─────────────────────────────────────
          * A thunderstorm flash pre-empts every accent mode with a yellow-white
@@ -298,7 +341,7 @@ static void led_task(void *arg)
                 leds_set_brightness(100);
                 leds_set_all(lv, (uint8_t)(248 * lv / 255), (uint8_t)(205 * lv / 255));
                 leds_update();
-                vTaskDelay(pdMS_TO_TICKS(20));
+                led_sleep(20);
                 continue;
             }
         }
@@ -340,7 +383,7 @@ static void led_task(void *arg)
                         leds_set_all(ws.r, ws.g, ws.b);
                         leds_update();
                     }
-                    vTaskDelay(pdMS_TO_TICKS(100));
+                    led_sleep(100);
                     continue;
                 }
                 /* No packet yet — fall through to local effects (shows 'Off') */
@@ -350,7 +393,7 @@ static void led_task(void *arg)
         /* Skip all RMT transmissions while audio is playing.
          * WS2812 hold their last color — no visual glitch, no rail noise. */
         if (s_audio_active) {
-            vTaskDelay(pdMS_TO_TICKS(20));
+            led_sleep(20);
             continue;
         }
 
@@ -424,7 +467,7 @@ static void led_task(void *arg)
                     (uint8_t)(spectrum_rgb[2] * v));
             }
             leds_update();
-            vTaskDelay(pdMS_TO_TICKS(50));  /* 20 Hz refresh in spectrum mode */
+            led_sleep(50);  /* 20 Hz refresh in spectrum mode */
             continue;
         }
 
@@ -463,7 +506,7 @@ static void led_task(void *arg)
                 s_leds_dirty = false;   /* repaint after a weather-flash override */
                 leds_update();
             }
-            vTaskDelay(pdMS_TO_TICKS(100));
+            led_sleep(100);
             break;
         }
         case BL_MODE_BREATH: {
@@ -493,7 +536,7 @@ static void led_task(void *arg)
                     (uint8_t)(backlight_rgb[i][2] * val));
             }
             leds_update();
-            vTaskDelay(pdMS_TO_TICKS(100));
+            led_sleep(100);
             break;
         }
         case BL_MODE_RAINBOW: {
@@ -517,7 +560,7 @@ static void led_task(void *arg)
                 leds_set_color(i, r, g, b);
             }
             leds_update();
-            vTaskDelay(pdMS_TO_TICKS(50));
+            led_sleep(50);
             break;
         }
         case BL_MODE_SUNMOON: {
@@ -545,20 +588,19 @@ static void led_task(void *arg)
                 }
             }
             leds_update();
-            /* 5 s in 100 ms slices so switching the tubes off is noticed promptly. */
-            for (int i = 0; i < 50 && !led_dark_now(); i++) vTaskDelay(pdMS_TO_TICKS(100));
+            led_sleep(5000);   /* cut short by leds_wake() when the tubes switch */
             break;
         }
         case BL_MODE_WLED:
             /* Sync task not started or no packet yet — hold LEDs off while
              * waiting for the first WLED broadcast after boot.              */
             leds_off();
-            vTaskDelay(pdMS_TO_TICKS(200));
+            led_sleep(200);
             break;
         case BL_MODE_OFF:
         default:
             leds_off();
-            vTaskDelay(pdMS_TO_TICKS(200));
+            led_sleep(200);
             break;
         }
     }

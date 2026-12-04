@@ -1254,10 +1254,12 @@ static void mqtt_event_handler(void *handler_args, esp_event_base_t base,
         make_topic(cmd_topic, sizeof(cmd_topic), "display/set");
         if (strcmp(t, cmd_topic) == 0) {
             if (strcmp(p, "ON") == 0) {
-                config_set_json("{\"backlight_onoff\":\"ON\"}", 24);
+                config_set_backlight(true);
+                config_set_display_hold_off(false);   /* flag survives a power loss, see config_mgr.h */
                 ESP_LOGI(TAG, "Display ON via MQTT");
             } else if (strcmp(p, "OFF") == 0) {
-                config_set_json("{\"backlight_onoff\":\"OFF\"}", 25);
+                config_set_backlight(false);
+                config_set_display_hold_off(true);
                 ESP_LOGI(TAG, "Display OFF via MQTT");
             }
             break;
