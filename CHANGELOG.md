@@ -1,7 +1,7 @@
 # Changelog
 
 
-## [Unreleased]
+## [1.22.2] - 2026-12-04
 
 ### Changed
 - **The tubes start on after a restart.** The middle button and Middle Button Timer no longer save the display on/off state, so a restart or power cut brings the tubes back on. Switching them no longer waits on a flash write, so the click sound and the switch itself are quicker.
